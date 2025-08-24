@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Receipt — Amount & Reward</title>
+  <style>
+    :root{--pri:#0b5;--dark:#111827;}
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu; margin:0; background:#f9fafb;}
+    .wrap{max-width:720px; margin:24px auto; padding:0 16px;}
+    .card{background:#fff; border-radius:16px; box-shadow:0 10px 24px rgba(0,0,0,.08); padding:16px; margin-bottom:16px;}
+    h1{font-size:20px; margin:0 0 4px 0;}
+    .muted{color:#6b7280; font-size:14px;}
+    .row{display:flex; gap:12px; align-items:center; flex-wrap:wrap;}
+    .pill{padding:4px 10px; border-radius:999px; background:#eef2ff; color:#312e81; font-weight:800; font-size:12px;}
+    .big{font-size:28px; font-weight:800;}
+    .ok{color:#059669; font-weight:800;}
+    .err{color:#dc2626; font-weight:800;}
+    button{padding:12px 16px; border-radius:12px; border:none; background:var(--pri); color:#fff; font-weight:800; cursor:pointer; font-size:15px;}
+    button.ghost{background:#111827;}
+    .timer{font-size:18px; font-weight:800;}
+    .center{text-align:center;}
+    .code{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco; background:#111827; color:#fff; padding:2px 8px; border-radius:8px;}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Receipt</h1>
+      <div class="muted">Scan result & reward status</div>
+    </div>
+
+    <div class="card" id="statusCard">
+      <div class="row">
+        <div>Serial:</div>
+        <div id="serial" class="pill">—</div>
+      </div>
+      <div style="margin-top:12px;">
+        <div class="muted">Amount (₹)</div>
+        <div id="amount" class="big">—</div>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <div class="muted">Mobile</div>
+        <div id="mobile" class="code">—</div>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <div class="muted">Transaction Date</div>
+        <div id="date" class="code">—</div>
+      </div>
+    </div>
+
+    <div class="card center" id="timerCard">
+      <div class="muted">Reward will unlock after 40 days</div>
+      <div id="count" class="timer">—</div>
+      <div id="claimBox" style="margin-top:12px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="row center" style="justify-content:center;">
+        <button id="btnRefresh" class="ghost">🔄 Refresh</button>
+        <a id="waLink" href="#" target="_blank" rel="noopener">
+          <button>📲 WhatsApp</button>
+        </a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="muted">If details are incorrect, contact Ali Mobile Center. Reward unlocks exactly after 40×24 hours from the transaction date.</div>
+    </div>
+  </div>
+
+  <!-- Firebase SDKs -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { firebaseConfig } from "./firebase-config.js";
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const $ = (id)=>document.getElementById(id);
+    const params = new URLSearchParams(location.search);
+    const serial = params.get('serial') || '';
+    $('serial').textContent = serial || '—';
+
+    const fmt = (d)=> new Date(d).toLocaleString();
+
+    // Load receipt
+    async function load(){
+      if(!serial){ alert('Serial missing'); return; }
+      const ref = doc(db,'receipts',serial);
+      const snap = await getDoc(ref);
+      if(!snap.exists()){
+        $('amount').textContent = '—';
+        $('mobile').textContent = '—';
+        $('date').textContent = '—';
+        $('count').textContent = 'Not found';
+        return;
+      }
+      const r = snap.data();
+      $('amount').textContent = r.amount==null ? '—' : String(r.amount);
+      $('mobile').textContent = r.mobile || '—';
+      $('date').textContent = r.txDate ? fmt(r.txDate) : '—';
+      updateWhatsAppLink(r);
+
+      // reward timer
+      const rewardDays = Number(r.rewardDays || 40);
+      const unlockAt = r.txDate ? (new Date(r.txDate).getTime() + rewardDays*24*60*60*1000) : null;
+      const claimed = !!r.rewardClaimed;
+      const claimedAt = r.rewardClaimedAt ? fmt(r.rewardClaimedAt) : null;
+      renderTimer(unlockAt, claimed, claimedAt, r);
+    }
+
+    function updateWhatsAppLink(r){
+      const phone = (r.mobile||'').replace(/\D/g,'');
+      const msg = `Serial: ${serial}%0AAmount: ₹${r.amount}%0AStatus: ${r.rewardClaimed?'CLAIMED':'PENDING'}`;
+      const url = phone ? `https://wa.me/${phone}?text=${msg}` : `https://wa.me/?text=${msg}`;
+      $('waLink').href = url;
+    }
+
+    function renderTimer(unlockAt, claimed, claimedAt, r){
+      const now = Date.now();
+      const box = $('claimBox');
+      box.innerHTML = '';
+      if(!unlockAt){
+        $('count').textContent = 'Date not set';
+        return;
+      }
+      if(claimed){
+        $('count').innerHTML = `✅ Reward already claimed<br><span class="muted">${claimedAt||''}</span>`;
+        return;
+      }
+      if(now >= unlockAt){
+        $('count').textContent = '🎉 Reward unlocked';
+        const btn = document.createElement('button');
+        btn.textContent = 'Claim Reward';
+        btn.onclick = async ()=>{
+          await setDoc(doc(db,'receipts',serial), { rewardClaimed:true, rewardClaimedAt: new Date().toISOString() }, { merge:true });
+          await load();
+        };
+        box.appendChild(btn);
+      }else{
+        const ms = unlockAt - now;
+        const days = Math.floor(ms/(24*60*60*1000));
+        const hrs  = Math.floor((ms%(24*60*60*1000))/(60*60*1000));
+        const mins = Math.floor((ms%(60*60*1000))/(60*1000));
+        const secs = Math.floor((ms%(60*1000))/1000);
+        $('count').textContent = `⏳ ${days}d ${hrs}h ${mins}m ${secs}s`;
+        setTimeout(()=>renderTimer(unlockAt, false, null, r), 1000);
+      }
+    }
+
+    $('btnRefresh').addEventListener('click', load);
+    load();
+  </script>
+</body>
+</html>

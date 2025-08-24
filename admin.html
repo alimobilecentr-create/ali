@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Admin Panel — Receipts & Rewards (Live)</title>
+  <style>
+    :root{--pri:#0b5;--dark:#1f2937;}
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu; background:#f3f4f6; margin:0;}
+    header{background:var(--dark); color:#fff; padding:16px 20px; display:flex; align-items:center; justify-content:space-between;}
+    header h1{margin:0; font-size:18px;}
+    .container{max-width:1100px; margin:20px auto; padding:0 16px;}
+    .card{background:#fff; border-radius:14px; box-shadow:0 6px 18px rgba(0,0,0,.08); padding:16px; margin-bottom:16px;}
+    .grid{display:grid; gap:12px;}
+    .grid-2{grid-template-columns:1fr 1fr;}
+    .grid-3{grid-template-columns:repeat(3,1fr);}
+    label{font-weight:600; font-size:14px; color:#111827;}
+    input,select,button{padding:10px 12px; border:1px solid #d1d5db; border-radius:10px; font-size:14px; outline:none;}
+    input:focus,select:focus{border-color:var(--pri); box-shadow:0 0 0 3px rgba(0,187,85,.15);}
+    button{background:var(--pri); color:#fff; border:none; cursor:pointer; font-weight:700;}
+    button.secondary{background:#111827;}
+    button.ghost{background:#fff; color:#111827; border:1px dashed #9ca3af;}
+    .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center;}
+    .muted{color:#6b7280; font-size:13px;}
+    .ok{color:#059669; font-weight:700;}
+    .err{color:#dc2626; font-weight:700;}
+    .qr-wrap{display:grid; grid-template-columns:1fr 1fr; gap:12px;}
+    .receipt{position:relative; display:flex; justify-content:space-between; border:2px solid #111827; border-radius:16px; padding:12px; background:#fff; height:2.35in; overflow:hidden;}
+    .wm{position:absolute; top:50%; left:50%; transform:translate(-50%,-50%) rotate(-28deg); font-size:14px; font-weight:800; color:rgba(0,0,0,.08); white-space:nowrap; pointer-events:none;}
+    .info{z-index:1; width:70%; font-size:13px;}
+    .qrbox{z-index:1; width:28%; text-align:center; border:1px solid #e5e7eb; border-radius:10px; padding:8px;}
+    .qrbox img{width:88px; height:88px; display:block; margin:0 auto 6px;}
+    .serial{display:block; width:100%; text-align:center; border:none; border-bottom:1px dashed #9ca3af; font-weight:800; color:#2563eb;}
+    .history{max-height:240px; overflow:auto; font-size:13px; line-height:1.9;}
+    .hidden{display:none;}
+    .badge{padding:2px 8px; border-radius:999px; background:#eef2ff; color:#3730a3; font-weight:700; font-size:12px;}
+    @media print{
+      header,.no-print{display:none!important;}
+      .container{margin:0; padding:0;}
+      .card{box-shadow:none;}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>💼 Admin Panel — Receipts & Rewards</h1>
+    <div id="authBox" class="row">
+      <span id="authStatus" class="muted">Not signed in</span>
+      <button id="btnSignOut" class="secondary hidden">Sign out</button>
+    </div>
+  </header>
+
+  <div class="container">
+
+    <div class="card" id="loginCard">
+      <h2>Admin Sign in</h2>
+      <div class="grid grid-2">
+        <div>
+          <label>Email</label>
+          <input id="email" placeholder="admin@example.com" />
+        </div>
+        <div>
+          <label>Password</label>
+          <input id="password" type="password" placeholder="••••••••" />
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <button id="btnLogin">Sign in</button>
+        <span class="muted">Create this user in Firebase Auth (Email/Password).</span>
+      </div>
+    </div>
+
+    <div class="card hidden" id="adminCard">
+      <h2>Save / Update Receipt</h2>
+      <div class="grid grid-3">
+        <div>
+          <label>Serial No</label>
+          <input id="serial" placeholder="SN:AUG001" />
+        </div>
+        <div>
+          <label>Amount (₹)</label>
+          <input id="amount" type="number" placeholder="500" />
+        </div>
+        <div>
+          <label>Customer Mobile</label>
+          <input id="mobile" placeholder="8226901920" />
+        </div>
+      </div>
+      <div class="grid grid-3" style="margin-top:10px;">
+        <div>
+          <label>Transaction Date</label>
+          <input id="date" type="date" />
+        </div>
+        <div>
+          <label>Note (optional)</label>
+          <input id="note" placeholder="Any remark" />
+        </div>
+        <div class="row" style="align-items:flex-end;">
+          <button id="btnSave">💾 Save</button>
+          <button id="btnStartGrid" class="ghost">🔁 Generate 16 Receipts</button>
+          <button id="btnPrint" class="secondary">🖨️ Print</button>
+        </div>
+      </div>
+      <div class="muted" id="saveMsg"></div>
+    </div>
+
+    <div class="card hidden" id="gridCard">
+      <h2>Receipt Grid (16 per page)</h2>
+      <div id="gridArea"></div>
+    </div>
+
+    <div class="card hidden" id="historyCard">
+      <h2>Serial History</h2>
+      <input id="search" placeholder="Search serial…" />
+      <div class="history">
+        <ul id="historyList"></ul>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>How QR works?</h3>
+      <p class="muted">The QR opens <code>user.html?serial=SN:XYZ</code>. The user page shows amount, and a 40‑day reward timer from the transaction date. When unlocked, user can claim the reward. Claim status is stored in Firestore.</p>
+    </div>
+
+  </div>
+
+  <!-- Firebase SDKs -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, collection, getDocs, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { firebaseConfig } from "./firebase-config.js";
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const qs = (id)=>document.getElementById(id);
+    const authStatus = qs('authStatus');
+    const loginCard = qs('loginCard');
+    const adminCard = qs('adminCard');
+    const historyCard = qs('historyCard');
+    const gridCard = qs('gridCard');
+    const btnLogin = qs('btnLogin');
+    const btnSignOut = qs('btnSignOut');
+    const btnSave = qs('btnSave');
+    const btnStartGrid = qs('btnStartGrid');
+    const btnPrint = qs('btnPrint');
+    const saveMsg = qs('saveMsg');
+    const historyList = qs('historyList');
+    const search = qs('search');
+    const gridArea = qs('gridArea');
+
+    // Auth
+    btnLogin.addEventListener('click', async ()=>{
+      try{
+        await signInWithEmailAndPassword(auth, qs('email').value.trim(), qs('password').value.trim());
+      }catch(e){ alert(e.message); }
+    });
+    btnSignOut.addEventListener('click', ()=> signOut(auth));
+
+    onAuthStateChanged(auth, async (user)=>{
+      const signed = !!user;
+      authStatus.textContent = signed ? `Signed in: ${user.email}` : 'Not signed in';
+      btnSignOut.classList.toggle('hidden', !signed);
+      loginCard.classList.toggle('hidden', signed);
+      adminCard.classList.toggle('hidden', !signed);
+      historyCard.classList.toggle('hidden', !signed);
+      gridCard.classList.toggle('hidden', !signed);
+      if(signed){ await loadHistory(); }
+    });
+
+    // Helpers
+    const monthCodes = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+    const pad = (n,w=3)=>String(n).padStart(w,'0');
+    const serialFromCounter = (cnt)=>{
+      const m = monthCodes[new Date().getMonth()];
+      return `SN:${m}${pad(cnt)}`;
+    };
+    const userLink = (serial)=> `user.html?serial=${encodeURIComponent(serial)}`;
+    const qrURL = (serial)=> `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(userLink(serial))}`;
+
+    // Save/Update one receipt
+    btnSave.addEventListener('click', async ()=>{
+      const serial = qs('serial').value.trim();
+      const amount = Number(qs('amount').value);
+      const mobile = qs('mobile').value.trim();
+      const dateStr = qs('date').value;
+      const note = qs('note').value.trim();
+      if(!serial || !amount || !dateStr){ alert("Serial, Amount, Date जरूरी हैं."); return; }
+      const txDate = new Date(dateStr).toISOString();
+
+      try{
+        await setDoc(doc(db, 'receipts', serial), {
+          serial, amount, mobile, note,
+          txDate,
+          createdAt: new Date().toISOString(),
+          rewardDays: 40,
+          rewardClaimed: false,
+          rewardClaimedAt: null
+        }, { merge:true });
+        saveMsg.innerHTML = `<span class="ok">Saved: ${serial}</span>`;
+        await loadHistory();
+      }catch(e){
+        saveMsg.innerHTML = `<span class="err">${e.message}</span>`;
+      }
+    });
+
+    // Generate 16 receipts grid, auto-increment serials (local counter)
+    let counter = Number(localStorage.getItem('serial_counter')||'1');
+    btnStartGrid.addEventListener('click', async ()=>{
+      gridArea.innerHTML = '';
+      const wrapper = document.createElement('div');
+      wrapper.className = 'qr-wrap';
+
+      for(let i=0;i<16;i++){
+        const serial = serialFromCounter(counter++);
+        localStorage.setItem('serial_counter', String(counter));
+
+        // ensure exists in DB (if not already saved): create stub with amount placeholder
+        const ref = doc(db,'receipts',serial);
+        const snap = await getDoc(ref);
+        if(!snap.exists()){
+          await setDoc(ref, {
+            serial, amount: null, mobile: "", note:"",
+            txDate: new Date().toISOString(),
+            createdAt: new Date().toISOString(),
+            rewardDays: 40,
+            rewardClaimed: false,
+            rewardClaimedAt: null
+          });
+        }
+
+        const card = document.createElement('div');
+        card.className = 'receipt';
+        card.innerHTML = `
+          <div class="wm">Ali Mobile Center — ${serial}</div>
+          <div class="info">
+            <div style="font-weight:800; font-size:16px;">Ali Mobile Center <span style="font-weight:600; font-size:12px;">(by Imteyaz Ahmed)</span></div>
+            <div>📞 8420178942 / 8226901920</div>
+            <div>🏦 Bank Name: _______________________</div>
+            <div>👤 Name: ____________________________</div>
+            <div>🔢 Ac No: ___________________________</div>
+            <div>💰 Amount: <span class="badge" id="amt-${serial}">—</span></div>
+            <div>📱 Mobile No: ________________________</div>
+            <div>📅 Date: _____//_______//____________</div>
+          </div>
+          <div class="qrbox">
+            <a href="${userLink(serial)}" target="_blank" title="Open user page"><img src="${qrURL(serial)}" alt="QR"></a>
+            <input class="serial" value="${serial}" readonly />
+            <div class="muted">5A Oil Installation Rd, Paharpur, Kolkata 700088</div>
+          </div>
+        `;
+        wrapper.appendChild(card);
+      }
+      gridArea.appendChild(wrapper);
+      window.scrollTo({top: gridArea.offsetTop, behavior:'smooth'});
+    });
+
+    btnPrint.addEventListener('click', ()=> window.print());
+
+    // History
+    async function loadHistory(){
+      historyList.innerHTML = '';
+      const q = query(collection(db,'receipts'));
+      const snap = await getDocs(q);
+      const all = [];
+      snap.forEach(d=> all.push(d.id));
+      all.sort();
+      const term = (search.value||'').toLowerCase();
+      all.filter(x=>x.toLowerCase().includes(term)).forEach(id=>{
+        const li = document.createElement('li');
+        li.textContent = id;
+        historyList.appendChild(li);
+      });
+    }
+    search.addEventListener('input', loadHistory);
+
+    // Prefill date today
+    const today = new Date().toISOString().slice(0,10);
+    document.getElementById('date').value = today;
+  </script>
+</body>
+</html>
